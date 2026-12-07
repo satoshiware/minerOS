@@ -24,6 +24,14 @@
         </div>
     </div>
 
+    <div *ngIf="presence.text"
+         class="dashboard-status text-xl font-medium mb-3"
+         [class.text-red-500]="presence.tone === 'alert'"
+         [class.text-green-500]="presence.tone === 'ok'"
+         [class.dashboard-status--busy]="presence.tone === 'busy'">
+        {{ presence.text }}
+    </div>
+
     <div class="grid-stack" [class.gs-edit-mode]="editMode" #gridStack>
         <!-- Hashrate -->
         <div class="grid-stack-item" gs-id="hashrate">
@@ -34,7 +42,8 @@
 
                         <ng-container *ngIf="!info.power_fault; else powerFault">
                             <div class="flex align-items-center justify-content-between gap-2 mb-3">
-                                <span class="text-900 font-medium text-2xl white-space-nowrap">
+                                <span class="text-900 font-medium text-2xl white-space-nowrap"
+                                      [class.hashrate-pulse]="flashShare">
                                     {{info.hashRate | hashSuffix}}
                                 </span>
                                 <table class="text-sm">
@@ -170,7 +179,7 @@
         <!-- Best Difficulty -->
         <div class="grid-stack-item" gs-id="bestdiff">
             <div class="grid-stack-item-content">
-                <div class="card mb-0">
+                <div class="card mb-0" [class.best-diff-new]="newBest">
                     <div class="flex justify-content-between mb-3">
                         <div>
                             <span class="block text-lg font-medium mb-3">Best Difficulty</span>
@@ -194,6 +203,7 @@
                             {{info.bestSessionDiff | diffSuffix}}
                         </span>
                         <span class="text-500 text-lg">session best</span>
+                        <span *ngIf="newBest" class="new-best">New best</span>
                         <span class="text-sm font-medium mb-3"> ({{ info.uptimeSeconds | dateAgo: { intervals: 2, strict:true, short:true } }})</span>
                     </div>
                 </div>

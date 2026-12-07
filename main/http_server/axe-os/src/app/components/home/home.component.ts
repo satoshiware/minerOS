@@ -24,6 +24,15 @@ import { chartLabelKey } from 'src/models/enum/eChartLabel';
 import { LocalStorageService } from 'src/app/local-storage.service';
 import { GridStack, GridItemHTMLElement } from 'gridstack';
 import { DashboardEditService, WidgetDef } from 'src/app/services/dashboard-edit.service';
+import {
+  DashboardStatus,
+  ShareSample,
+  NEW_BEST_MS,
+  dashboardStatus,
+  noteSessionBest,
+  recordShareSample,
+  sharesInLastMinute
+} from './dashboard-presence';
 
 type PoolLabel = 'Primary' | 'Fallback';
 type ProtocolLabel = 'SV2 Standard Channel' | 'SV2 Extended Channel';
@@ -103,11 +112,17 @@ export class HomeComponent implements OnInit, OnDestroy {
   public activePoolProtocol!: string;
   public responseTime!: number;
 
+  public presence: DashboardStatus = { tone: 'ok', text: '' };
+  private shareSamples: ShareSample[] = [];
+
   public flashShare: boolean = false;
+  public newBest: boolean = false;
   public flashJob: boolean = false;
   private shareTimeout: any;
+  private bestTimeout: any;
   private jobTimeout: any;
   private lastSharesCount: number = -1;
+  private previousSessionDiff: number | null = null;
   private lastScriptsig: string = '';
 
   public systemInfoError$ = new BehaviorSubject<ISystemInfoError>({
@@ -334,6 +349,7 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     clearTimeout(this.resizeTimer);
+    clearTimeout(this.bestTimeout);
     clearInterval(this.staleCheckInterval);
     this.dashboardEditService.isActive$.next(false);
     this.dashboardEditService.editMode$.next(false);
@@ -919,6 +935,23 @@ export class HomeComponent implements OnInit, OnDestroy {
           }
         }
 
+        this.shareSamples = recordShareSample(this.shareSamples, now, info.sharesAccepted ?? 0);
+        this.presence = dashboardStatus({
+          powerFault: info.power_fault,
+          hardwareFault: info.hardware_fault,
+          overheatMode: info.overheat_mode,
+          temp: info.temp,
+          temp2: info.temp2,
+          miningPaused: info.miningPaused,
+          hashRate: info.hashRate,
+          usingFallback: !!info.isUsingFallbackStratum,
+          splitMode: !!info.splitMode,
+          pool2Configured: !!info.fallbackStratumURL?.trim(),
+          pool2Connected: !!info.pool2Connected,
+          pool3Configured: !!(info.pool3StratumURL?.trim() || info.pool3StratumUser?.trim()),
+          pool3Connected: !!info.pool3Connected
+        }, sharesInLastMinute(this.shareSamples, now));
+
         const currentShares = info.sharesAccepted + info.sharesRejected;
         if (this.lastSharesCount !== -1 && currentShares > this.lastSharesCount) {
           this.flashShare = true;
@@ -926,6 +959,16 @@ export class HomeComponent implements OnInit, OnDestroy {
           this.shareTimeout = setTimeout(() => this.flashShare = false, 500);
         }
         this.lastSharesCount = currentShares;
+
+        if (typeof info.bestSessionDiff === 'number') {
+          const notedBest = noteSessionBest(this.previousSessionDiff, info.bestSessionDiff);
+          this.previousSessionDiff = notedBest.bestSessionDiff;
+          if (notedBest.isNewBest) {
+            this.newBest = true;
+            clearTimeout(this.bestTimeout);
+            this.bestTimeout = setTimeout(() => this.newBest = false, NEW_BEST_MS);
+          }
+        }
 
         if (this.lastScriptsig !== '' && info.scriptsig !== this.lastScriptsig) {
           this.flashJob = true;
