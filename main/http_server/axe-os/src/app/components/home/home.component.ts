@@ -30,8 +30,11 @@ import {
   NEW_BEST_MS,
   dashboardStatus,
   noteSessionBest,
+  readVisitSnapshot,
   recordShareSample,
-  sharesInLastMinute
+  sharesInLastMinute,
+  VisitSnapshot,
+  visitLine
 } from './dashboard-presence';
 
 type PoolLabel = 'Primary' | 'Fallback';
@@ -59,6 +62,7 @@ interface ISystemInfoError {
 }
 
 const HOME_CHART_DATA_SOURCES = 'HOME_CHART_DATA_SOURCES';
+const LAST_VISIT_KEY = 'DASHBOARD_LAST_VISIT';
 const DASHBOARD_LAYOUT_KEY = 'DASHBOARD_LAYOUT_V1';
 const HIDDEN_WIDGETS_KEY = 'DASHBOARD_HIDDEN_WIDGETS';
 const DEFAULT_CELL_HEIGHT = 40;
@@ -113,7 +117,10 @@ export class HomeComponent implements OnInit, OnDestroy {
   public responseTime!: number;
 
   public presence: DashboardStatus = { tone: 'ok', text: '' };
+  public visitText = '';
   private shareSamples: ShareSample[] = [];
+  private visitNoted = false;
+  private visitSnapshot: VisitSnapshot | null = null;
 
   public flashShare: boolean = false;
   public newBest: boolean = false;
@@ -307,6 +314,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   @HostListener('window:focus')
   public onVisibilityChange() {
     if (document.visibilityState === 'hidden') {
+      this.rememberVisit();
       if (!this.lastHiddenTime) {
         this.lastHiddenTime = Date.now();
       }
@@ -347,7 +355,36 @@ export class HomeComponent implements OnInit, OnDestroy {
     }, 200);
   }
 
+  @HostListener('window:pagehide')
+  onPageHide() {
+    this.rememberVisit();
+  }
+
+  private noteVisit(info: ISystemInfo) {
+    if (typeof info.sharesAccepted !== 'number' || typeof info.bestSessionDiff !== 'number' || typeof info.uptimeSeconds !== 'number') {
+      return;
+    }
+    const current = {
+      sharesAccepted: info.sharesAccepted,
+      bestSessionDiff: info.bestSessionDiff,
+      uptimeSeconds: info.uptimeSeconds
+    };
+    if (!this.visitNoted) {
+      this.visitNoted = true;
+      this.visitText = visitLine(readVisitSnapshot(this.storageService.getObject(LAST_VISIT_KEY)), current);
+    }
+    this.visitSnapshot = current;
+  }
+
+  private rememberVisit() {
+    if (!this.visitSnapshot) {
+      return;
+    }
+    this.storageService.setObject(LAST_VISIT_KEY, this.visitSnapshot);
+  }
+
   ngOnDestroy() {
+    this.rememberVisit();
     clearTimeout(this.resizeTimer);
     clearTimeout(this.bestTimeout);
     clearInterval(this.staleCheckInterval);
@@ -959,6 +996,8 @@ export class HomeComponent implements OnInit, OnDestroy {
           this.shareTimeout = setTimeout(() => this.flashShare = false, 500);
         }
         this.lastSharesCount = currentShares;
+
+        this.noteVisit(info);
 
         if (typeof info.bestSessionDiff === 'number') {
           const notedBest = noteSessionBest(this.previousSessionDiff, info.bestSessionDiff);

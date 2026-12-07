@@ -2,9 +2,11 @@ import { HashSuffixPipe } from 'src/app/pipes/hash-suffix.pipe';
 import {
   dashboardStatus,
   noteSessionBest,
+  readVisitSnapshot,
   recordShareSample,
   sharesInLastMinute,
-  ShareSample
+  ShareSample,
+  visitLine
 } from './dashboard-presence';
 
 describe('dashboardStatus', () => {
@@ -129,5 +131,39 @@ describe('session best', () => {
 
     const climbed = noteSessionBest(dropped.bestSessionDiff, 800);
     expect(climbed).toEqual({ bestSessionDiff: 800, isNewBest: true });
+  });
+});
+
+describe('visit line', () => {
+  const saved = { sharesAccepted: 10, bestSessionDiff: 1_000, uptimeSeconds: 100 };
+
+  it('counts shares since the last visit on the same run', () => {
+    expect(visitLine(saved, { sharesAccepted: 14, bestSessionDiff: 1_000, uptimeSeconds: 250 }))
+      .toBe('4 shares since you were here.');
+    expect(visitLine(saved, { sharesAccepted: 11, bestSessionDiff: 1_000, uptimeSeconds: 101 }))
+      .toBe('1 share since you were here.');
+  });
+
+  it('says the session best was beaten, including when shares also arrived', () => {
+    expect(visitLine(saved, { sharesAccepted: 10, bestSessionDiff: 5_000, uptimeSeconds: 120 }))
+      .toBe('Session best was beaten.');
+    expect(visitLine(saved, { sharesAccepted: 12, bestSessionDiff: 5_000, uptimeSeconds: 120 }))
+      .toBe('2 shares since you were here. Session best was beaten.');
+  });
+
+  it('stays empty when the miner restarted', () => {
+    expect(visitLine(saved, { sharesAccepted: 1, bestSessionDiff: 9_000, uptimeSeconds: 400 })).toBe('');
+    expect(visitLine(saved, { sharesAccepted: 20, bestSessionDiff: 9_000, uptimeSeconds: 40 })).toBe('');
+  });
+
+  it('stays empty on the first visit and when nothing changed', () => {
+    expect(visitLine(null, saved)).toBe('');
+    expect(visitLine(saved, saved)).toBe('');
+  });
+
+  it('ignores a stored visit that is missing a counter', () => {
+    expect(readVisitSnapshot(null)).toBeNull();
+    expect(readVisitSnapshot({ sharesAccepted: 1, bestSessionDiff: 2 })).toBeNull();
+    expect(readVisitSnapshot(saved)).toEqual(saved);
   });
 });

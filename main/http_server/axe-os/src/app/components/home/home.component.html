@@ -32,6 +32,10 @@
         {{ presence.text }}
     </div>
 
+    <div *ngIf="visitText" class="dashboard-visit text-lg mb-3">
+        {{ visitText }}
+    </div>
+
     <div class="grid-stack" [class.gs-edit-mode]="editMode" #gridStack>
         <!-- Hashrate -->
         <div class="grid-stack-item" gs-id="hashrate">

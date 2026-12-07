@@ -72,6 +72,50 @@ export function sharesInLastMinute(
   return newest.sharesAccepted - oldest.sharesAccepted;
 }
 
+export interface VisitSnapshot {
+  sharesAccepted: number;
+  bestSessionDiff: number;
+  uptimeSeconds: number;
+}
+
+export function readVisitSnapshot(value: unknown): VisitSnapshot | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  const record = value as Partial<VisitSnapshot>;
+  const sharesAccepted = record.sharesAccepted;
+  const bestSessionDiff = record.bestSessionDiff;
+  const uptimeSeconds = record.uptimeSeconds;
+  if (!isFiniteNumber(sharesAccepted) || !isFiniteNumber(bestSessionDiff) || !isFiniteNumber(uptimeSeconds)) {
+    return null;
+  }
+  return { sharesAccepted, bestSessionDiff, uptimeSeconds };
+}
+
+export function visitLine(saved: VisitSnapshot | null, current: VisitSnapshot): string {
+  if (!saved) {
+    return '';
+  }
+  if (current.sharesAccepted < saved.sharesAccepted || current.uptimeSeconds < saved.uptimeSeconds) {
+    return '';
+  }
+
+  const parts: string[] = [];
+  const shareDelta = current.sharesAccepted - saved.sharesAccepted;
+  if (shareDelta > 0) {
+    const noun = shareDelta === 1 ? 'share' : 'shares';
+    parts.push(`${shareDelta} ${noun} since you were here.`);
+  }
+  if (current.bestSessionDiff > saved.bestSessionDiff) {
+    parts.push('Session best was beaten.');
+  }
+  return parts.join(' ');
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function noteSessionBest(previous: number | null, bestSessionDiff: number): { bestSessionDiff: number; isNewBest: boolean } {
   if (previous == null) {
     return { bestSessionDiff, isNewBest: false };
